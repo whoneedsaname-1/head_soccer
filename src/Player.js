@@ -17,13 +17,41 @@ class Player {
 
         this.isGrounded = false;
 
-        // Shoe/Kick properties
         this.shoeAngle = 0;
         this.isKicking = false;
         this.kickCooldown = 0;
+
+        // Injury/Stun
+        this.hitCount = 0;
+        this.isStunned = false;
+        this.stunTimer = 0;
+
+        this.hasHitBall = false;
+
+        // Super Shot
+        this.energy = 0;
+        this.maxEnergy = 100;
     }
 
     update(input, physics) {
+        // Handle Stun
+        if (this.isStunned) {
+            this.stunTimer--;
+            if (this.stunTimer <= 0) {
+                this.isStunned = false;
+                this.hitCount = 0; // Reset hits after recovery
+            }
+            // Apply physics but skip controls
+            physics.applyPhysics(this);
+            // Check ground
+            if (this.y >= physics.groundY - this.radius - 1) {
+                this.isGrounded = true;
+            } else {
+                this.isGrounded = false;
+            }
+            return;
+        }
+
         // Horizontal Movement
         if (input.keys[this.controls.left]) {
             this.vx = -this.speed;
@@ -60,38 +88,34 @@ class Player {
         }
     }
 
-    kick(ball) {
-        this.isKicking = true;
-        this.kickCooldown = 20; // Faster cooldown (was 30)
-        this.shoeAngle = -0.5; // Wind up
-
-        // Check immediate collision if ball is provided
-        if (ball) {
-            this.checkKickCollision(ball);
-        }
-    }
-
     checkKickCollision(ball) {
         // Simple sector check or offset circle check
         // Let's use an offset circle for the foot
         const kickDir = this.isPlayer1 ? 1 : -1;
         const footX = this.x + (50 * kickDir); // Offset forward
         const footY = this.y + 30; // Offset down
-        const footRadius = 65; // Larger hit area (was 55)
+        const footRadius = 75; // Increased hit area again (was 65)
 
         const dx = ball.x - footX;
         const dy = ball.y - footY;
         const dist = Math.sqrt(dx * dx + dy * dy);
 
         if (dist < footRadius + ball.radius) {
-            // HIT!
-            // Calculate force vector
-            const angle = Math.atan2(ball.y - this.y, ball.x - this.x);
-            const force = 36; // Stronger kick (was 32)
-
-            ball.vx = Math.cos(angle) * force;
-            ball.vy = Math.sin(angle) * force - 12; // More lift (was -8)
+            return true;
         }
+        return false;
+    }
+
+    addEnergy(amount) {
+        this.energy += amount;
+        if (this.energy > this.maxEnergy) this.energy = this.maxEnergy;
+    }
+
+    kick(ball) {
+        this.isKicking = true;
+        this.kickCooldown = 20;
+        this.shoeAngle = -0.5; // Wind up
+        this.hasHitBall = false; // Reset hit flag
     }
 
     draw(ctx) {
@@ -111,12 +135,24 @@ class Player {
         ctx.lineWidth = 3;
         ctx.stroke();
 
+        ctx.stroke();
+
         // Draw Face (Eyes)
-        ctx.fillStyle = '#000';
+        ctx.fillStyle = this.isStunned ? '#555' : '#000'; // Grey eyes if stunned
         const eyeOffset = this.isPlayer1 ? 15 : -15;
         ctx.beginPath();
-        ctx.arc(eyeOffset, -20, 5, 0, Math.PI * 2); // Eyes raised (was -5)
-        ctx.fill();
+        // X eyes if stunned
+        if (this.isStunned) {
+            ctx.moveTo(eyeOffset - 3, -23);
+            ctx.lineTo(eyeOffset + 3, -17);
+            ctx.moveTo(eyeOffset + 3, -23);
+            ctx.lineTo(eyeOffset - 3, -17);
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        } else {
+            ctx.arc(eyeOffset, -20, 5, 0, Math.PI * 2);
+            ctx.fill();
+        }
 
         // Draw Shoe (Procedural Sneaker)
         ctx.save();
@@ -180,6 +216,7 @@ class Player {
 
         ctx.restore();
 
+        ctx.restore();
         ctx.restore();
     }
 }

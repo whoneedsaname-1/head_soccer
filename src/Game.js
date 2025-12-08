@@ -34,34 +34,42 @@ class Game {
         this.nextPowerUpTime = 600; // First spawn at 10s (60fps)
 
         // Entities
+        // Default: 1P Mode (Arrows + Space for P1)
         this.p1 = new Player(200, 500, '#3498db', {
             left: 'ArrowLeft',
             right: 'ArrowRight',
             up: 'ArrowUp',
-            kick: ' ' // Space
+            kick: 'Space'
         }, true);
 
+        // P2 (Right) - Default AI (controls not used by AI usually, but defined)
         this.p2 = new Player(1080, 500, '#e74c3c', {
-            left: 'a',
-            right: 'd',
-            up: 'w',
-            kick: 'Enter'
+            left: 'KeyA',
+            right: 'KeyD',
+            up: 'KeyW',
+            kick: 'KeyV'
         }, false);
 
-        this.isAIEnabled = true; // Enable AI by default for now
+        this.isAIEnabled = true;
 
         this.ball = new Ball(640, 200);
 
         this.lastTime = 0;
         this.timerInterval = null;
+        this.difficulty = 'medium'; // Default
+    }
+
+    setControls(p1Controls, p2Controls) {
+        if (p1Controls) this.p1.controls = p1Controls;
+        if (p2Controls) this.p2.controls = p2Controls;
     }
 
     setupInputs() {
         window.addEventListener('keydown', (e) => {
-            this.input.keys[e.key] = true;
+            this.input.keys[e.code] = true;
         });
         window.addEventListener('keyup', (e) => {
-            this.input.keys[e.key] = false;
+            this.input.keys[e.code] = false;
         });
     }
 
@@ -87,7 +95,7 @@ class Game {
         this.physics.leftGoalHeight = 220; // Reset to default
         this.physics.rightGoalHeight = 220; // Reset to default
         this.p1.speed = 9; // Reset to default
-        this.p2.speed = 9; // Reset to default
+        this.p2.speed = this.difficulty === 'easy' ? 5 : (this.difficulty === 'medium' ? 7 : 9);
         this.p1.isFrozen = false;
         this.p2.isFrozen = false;
     }
@@ -135,16 +143,31 @@ class Game {
     }
 
     updateHUD() {
-        document.querySelector('.player-score.p1').textContent = this.score.p1;
-        document.querySelector('.player-score.p2').textContent = this.score.p2;
-        document.querySelector('.timer').textContent = this.timer;
+        const scoreP1 = document.querySelector('.player-score.p1');
+        const scoreP2 = document.querySelector('.player-score.p2');
+        const timerEl = document.querySelector('.timer');
+        const p1Bar = document.getElementById('p1-energy');
+        const p2Bar = document.getElementById('p2-energy');
+
+        if (scoreP1) scoreP1.textContent = this.score.p1;
+        if (scoreP2) scoreP2.textContent = this.score.p2;
+        if (timerEl) timerEl.textContent = Math.ceil(this.timer);
+
+        // Update Energy Bars
+        if (p1Bar && this.p1) {
+            p1Bar.style.width = `${this.p1.energy}%`;
+            if (this.p1.energy >= 100) p1Bar.classList.add('full'); else p1Bar.classList.remove('full');
+        }
+        if (p2Bar && this.p2) {
+            p2Bar.style.width = `${this.p2.energy}%`;
+            if (this.p2.energy >= 100) p2Bar.classList.add('full'); else p2Bar.classList.remove('full');
+        }
     }
 
     gameLoop(timestamp) {
         if (!this.isRunning) return;
 
-        // Calculate delta time (optional, using fixed step for simplicity for now)
-        // const dt = timestamp - this.lastTime;
+        // Calculate delta time (optional)
         this.lastTime = timestamp;
 
         this.update();
@@ -201,27 +224,38 @@ class Game {
         } else {
             if (!this.p2.isFrozen) {
                 this.p2.update(this.input, this.physics);
-                // Manual kick check for P2 if not AI
-                if (this.input.keys[this.p2.controls.kick] && this.p2.kickCooldown <= 0) {
-                    this.p2.kick(this.ball);
+
+                // P2 Input (Manual) - JUST TRIGGER START
+                if (this.input.keys[this.p2.controls.kick] && this.p2.kickCooldown <= 0 && !this.p2.isStunned) {
+                    this.p2.kick();
                 }
             }
         }
 
-        // Manual kick check for P1
-        if (!this.p1.isFrozen && this.input.keys[this.p1.controls.kick] && this.p1.kickCooldown <= 0) {
-            this.p1.kick(this.ball);
+        // P1 Input (Manual) - JUST TRIGGER START
+        if (!this.p1.isFrozen && !this.p1.isStunned && this.input.keys[this.p1.controls.kick] && this.p1.kickCooldown <= 0) {
+            this.p1.kick();
         }
+
+        // CONTINUOUS KICK CHECK (Active Frames)
+        this.processKick(this.p1, 'p1');
+        this.processKick(this.p2, 'p2');
 
         this.ball.update(this.physics);
 
         // Collisions
         // P1 vs Ball
         const c1 = this.physics.checkCircleCollision(this.p1, this.ball);
+        if (c1) {
+            this.handleBallHit(this.p1, 'p2');
+        }
         this.physics.resolveCircleCollision(this.p1, this.ball, c1);
 
         // P2 vs Ball
         const c2 = this.physics.checkCircleCollision(this.p2, this.ball);
+        if (c2) {
+            this.handleBallHit(this.p2, 'p1');
+        }
         this.physics.resolveCircleCollision(this.p2, this.ball, c2);
 
         // P1 vs P2 (Optional, maybe they can push each other)
@@ -282,12 +316,78 @@ class Game {
         }
     }
 
+    processKick(player, playerId) {
+        if (player.isKicking && !player.hasHitBall) {
+            if (player.checkKickCollision(this.ball)) {
+                // HIT!
+                player.hasHitBall = true;
+                this.ball.lastKicker = playerId;
+
+                // Physics Force
+                const angle = Math.atan2(this.ball.y - player.y, this.ball.x - player.x);
+                let force = 36;
+
+                // SUPER SHOT LOGIC
+                if (player.energy >= player.maxEnergy) {
+                    force *= 2; // Double force!
+                    player.energy = 0; // Consume
+                    this.ball.isSuper = true;
+                    console.log("SUPER SHOT ACTIVATED!");
+                } else {
+                    this.ball.isSuper = false;
+                }
+
+                this.ball.vx = Math.cos(angle) * force;
+                this.ball.vy = Math.sin(angle) * force - 12;
+
+                // Add Energy for hitting ball
+                player.addEnergy(10);
+
+                console.log(`${playerId} KICKED BALL!`);
+            }
+        }
+    }
+
+    handleBallHit(player, attackerId) {
+        // Only count if ball was last kicked by attacker AND ball is moving fast enough
+        if (this.ball.lastKicker === attackerId) {
+            const speed = Math.sqrt(this.ball.vx * this.ball.vx + this.ball.vy * this.ball.vy);
+
+            // SUPER STUN CHECk
+            if (this.ball.isSuper && speed > 20) {
+                player.isStunned = true;
+                player.stunTimer = 180; // 3 seconds stun!
+                player.hitCount = 0;
+                this.ball.isSuper = false; // Reset after hit
+                console.log("SUPER STUN HIT!");
+                return;
+            }
+
+            // Increased threshold: Only very fast balls count (was 10)
+            if (speed > 18) {
+                player.hitCount++;
+                console.log(`Player hit! Count: ${player.hitCount}`);
+
+                // Reset lastKicker so one kick = one hit max (unless kicked again)
+                this.ball.lastKicker = null;
+
+                // Increased hits needed to stun (was 5)
+                if (player.hitCount >= 7) {
+                    player.isStunned = true;
+                    player.stunTimer = 120; // 2 seconds at 60fps
+                    player.hitCount = 0; // Reset
+                    console.log("Player Stunned!");
+                }
+            }
+        }
+    }
+
     checkGoal() {
         // Left Goal (Player 2 scores)
-        // Use dynamic height for check
         const leftCrossbarY = this.physics.groundY - this.physics.leftGoalHeight;
-        if (this.ball.x < this.physics.wallLeft + 10 && this.ball.y > leftCrossbarY + 25) { // +25 buffer
+        if (this.ball.x < this.physics.wallLeft + 10 && this.ball.y > leftCrossbarY + 25) {
             this.score.p2++;
+            this.p2.addEnergy(30); // Reward
             this.handleGoal('Player 2');
         }
         // Right Goal (Player 1 scores)
@@ -295,6 +395,7 @@ class Game {
             const rightCrossbarY = this.physics.groundY - this.physics.rightGoalHeight;
             if (this.ball.x > this.physics.wallRight - 10 && this.ball.y > rightCrossbarY + 25) {
                 this.score.p1++;
+                this.p1.addEnergy(30); // Reward
                 this.handleGoal('Player 1');
             }
         }
@@ -312,22 +413,52 @@ class Game {
         this.resetPositions();
     }
 
-    updateAI(player, ball) {
-        // Smarter AI with Reaction Delay and Mistakes
+    setDifficulty(level) {
+        this.difficulty = level;
+        // Update speed immediately if game is reset/started
+        // Check if p2 exists (it should)
+        if (this.p2) {
+            this.p2.speed = this.difficulty === 'easy' ? 5 : (this.difficulty === 'medium' ? 7 : 9);
+        }
+    }
 
-        // 1. Setup AI state if not exists
+    updateAI(player, ball) {
+        // AI Difficulty Settings
+        const settings = {
+            easy: {
+                reactionDelay: 20, // Slow reaction
+                kickChance: 0.05,
+                jumpChance: 0.05,
+                errorMargin: 40 // Pixel error in movement target
+            },
+            medium: {
+                reactionDelay: 10,
+                kickChance: 0.1,
+                jumpChance: 0.2,
+                errorMargin: 0
+            },
+            hard: {
+                reactionDelay: 5, // Fast reaction
+                kickChance: 0.3,
+                jumpChance: 0.4,
+                errorMargin: 0
+            }
+        };
+
+        const currentSettings = settings[this.difficulty] || settings.medium;
+
+        // 1. Setup AI state
         if (!player.aiState) {
             player.aiState = {
                 reactionTimer: 0,
                 targetX: player.x,
-                mode: 'idle' // idle, attack, defend, panic
+                mode: 'idle'
             };
         }
 
-        // 2. Update Reaction Timer (AI doesn't react every frame)
+        // 2. Update Reaction Timer
         player.aiState.reactionTimer++;
-        if (player.aiState.reactionTimer < 10) { // React every 10 frames (~6 times/sec)
-            // Keep previous inputs
+        if (player.aiState.reactionTimer < currentSettings.reactionDelay) {
             player.update(this.input, this.physics);
             return;
         }
@@ -343,42 +474,71 @@ class Game {
         this.input.keys[player.controls.up] = false;
         this.input.keys[player.controls.kick] = false;
 
-        // Logic
+        // Logic based on difficulty
+        let targetX = ball.x;
 
-        // PANIC: Ball is behind AI (towards goal)
+        // Add random error for easy mode (Smoothed)
+        if (this.difficulty === 'easy') {
+            // Initialize error offset if needed
+            if (player.aiState.currentError === undefined) {
+                player.aiState.currentError = 0;
+                player.aiState.targetError = 0;
+            }
+
+            // Occasionally pick a new target error
+            if (Math.random() < 0.1) {
+                player.aiState.targetError = (Math.random() - 0.5) * currentSettings.errorMargin * 2;
+            }
+
+            // Smoothly interpolate current error towards target
+            player.aiState.currentError += (player.aiState.targetError - player.aiState.currentError) * 0.1;
+
+            targetX += player.aiState.currentError;
+        }
+
+        // Behavior Logic
         if (ball.x > player.x) {
+            // Panic / Chase back
             this.input.keys[player.controls.right] = true;
         }
-        // DEFEND: Ball is far away on opponent side
-        else if (ball.x < 600) { // Wait further back
-            // Stay in goal area
+        else if (ball.x < 600 && this.difficulty !== 'hard') {
+            // Defend (Easy/Medium wait in goal)
             if (player.x > 1100) {
                 this.input.keys[player.controls.left] = true;
             } else if (player.x < 1000) {
                 this.input.keys[player.controls.right] = true;
             }
         }
-        // ATTACK: Ball is coming towards AI or is close
         else {
-            // Move towards ball but not perfectly
-            if (ball.x < player.x - 60) {
+            // Attack / Intercept
+            // Hard mode tries to stay between ball and goal
+            if (this.difficulty === 'hard' && ball.x < 1000) {
+                // Positioning logic could be improved here, but simple tracking is robust
+            }
+
+            if (targetX < player.x - 60) {
                 this.input.keys[player.controls.left] = true;
-            } else if (ball.x > player.x + 60) {
+            } else if (targetX > player.x + 60) {
                 this.input.keys[player.controls.right] = true;
             }
 
-            // Jump logic (Less frequent)
+            // Jump logic
             if (ball.y < player.y - 50 && Math.abs(dx) < 150 && player.isGrounded) {
-                // 20% chance to jump when needed
-                if (Math.random() < 0.2) this.input.keys[player.controls.up] = true;
+                if (Math.random() < currentSettings.jumpChance) {
+                    this.input.keys[player.controls.up] = true;
+                }
             }
         }
 
-        // Kick logic (Nerfed)
-        // Only kick if ball is in range AND in front
-        if (dist < 140 && ball.x < player.x && player.kickCooldown <= 0) {
-            // 10% chance to kick per reaction tick
-            if (Math.random() < 0.1) player.kick(ball);
+        // Kick logic
+        // Hard mode kicks more aggressively
+        let kickDist = 140;
+        if (this.difficulty === 'hard') kickDist = 160;
+
+        if (dist < kickDist && ball.x < player.x && player.kickCooldown <= 0) {
+            if (Math.random() < currentSettings.kickChance) {
+                player.kick();
+            }
         }
 
         player.update(this.input, this.physics);

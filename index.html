@@ -20,17 +20,51 @@
             <div id="main-menu" class="screen active">
                 <h1 class="game-title">HEAD SOCCER</h1>
                 <h2 class="game-subtitle">Crazy Big Head Soccer</h2>
-                <button id="start-btn" class="btn-primary">Start Game</button>
+                <div class="mode-selection" style="display: flex; gap: 2rem; margin-bottom: 2rem;">
+                    <button id="btn-1p" class="btn-primary">1 Player</button>
+                    <button id="btn-2p" class="btn-primary"
+                        style="background: linear-gradient(45deg, #3498db, #2980b9);">2 Players</button>
+                    <button id="btn-tournament" class="btn-primary"
+                        style="background: linear-gradient(45deg, #8e44ad, #9b59b6);">Tournament</button>
+                </div>
                 <div class="controls-info">
                     <div class="player-controls">
-                        <h3>Player 1</h3>
+                        <h3>1 Player Mode</h3>
                         <p>Move: Arrows</p>
                         <p>Kick: Space</p>
                     </div>
                     <div class="player-controls">
-                        <h3>Player 2 / CPU</h3>
-                        <p>Controlled by CPU</p>
+                        <h3>2 Players Mode</h3>
+                        <p>P1: WASD + V</p>
+                        <p>P2: Arrows + .</p>
                     </div>
+                </div>
+            </div>
+
+            <div id="tournament-screen" class="screen hidden">
+                <h1 style="color: #ffd700; text-shadow: 2px 2px #000; margin-bottom: 30px;">Tournament Bracket</h1>
+                <div class="bracket-container"
+                    style="display: flex; gap: 50px; align-items: center; justify-content: center;">
+                    <!-- Quarter Finals -->
+                    <div id="bracket-round-0" class="bracket-column"></div>
+                    <!-- Semi Finals -->
+                    <div id="bracket-round-1" class="bracket-column"></div>
+                    <!-- Final -->
+                    <div id="bracket-round-2" class="bracket-column"></div>
+                </div>
+                <div id="round-message" style="margin-top: 30px; font-size: 2rem; color: white;"></div>
+                <button id="btn-next-match" class="btn-primary" style="margin-top: 20px;">Next Match</button>
+            </div>
+
+            <div id="difficulty-menu" class="screen hidden">
+                <h1 class="game-title" style="font-size: 3.5rem; margin-bottom: 2rem;">Select Difficulty</h1>
+                <div class="difficulty-options" style="display: flex; gap: 2rem; flex-direction: column;">
+                    <button class="btn-primary btn-diff" data-level="easy"
+                        style="background: linear-gradient(45deg, #2ecc71, #26de81);">Easy</button>
+                    <button class="btn-primary btn-diff" data-level="medium"
+                        style="background: linear-gradient(45deg, #f1c40f, #f39c12);">Medium</button>
+                    <button class="btn-primary btn-diff" data-level="hard"
+                        style="background: linear-gradient(45deg, #e74c3c, #c0392b);">Hard</button>
                 </div>
             </div>
 
@@ -39,6 +73,16 @@
                     <div class="player-score p1">0</div>
                     <div class="timer">60</div>
                     <div class="player-score p2">0</div>
+                </div>
+                <!-- Energy Bars -->
+                <div class="energy-container"
+                    style="display: flex; justify-content: space-between; width: 100%; padding: 0 50px; margin-top: 10px;">
+                    <div class="energy-bar-wrapper">
+                        <div id="p1-energy" class="energy-bar" style="width: 0%;"></div>
+                    </div>
+                    <div class="energy-bar-wrapper">
+                        <div id="p2-energy" class="energy-bar" style="width: 0%;"></div>
+                    </div>
                 </div>
             </div>
 
@@ -53,6 +97,7 @@
     <script src="src/Ball.js"></script>
     <script src="src/PowerUp.js"></script>
     <script src="src/Player.js"></script>
+    <script src="src/Tournament.js"></script>
     <script src="src/Game.js"></script>
     <script src="src/main.js"></script>
 </body>
