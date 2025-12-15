@@ -95,7 +95,11 @@ class Game {
         this.physics.leftGoalHeight = 220; // Reset to default
         this.physics.rightGoalHeight = 220; // Reset to default
         this.p1.speed = 9; // Reset to default
-        this.p2.speed = this.difficulty === 'easy' ? 5 : (this.difficulty === 'medium' ? 7 : 9);
+        if (this.difficulty === 'impossible') {
+            this.p2.speed = 13; // Super speed for impossible mode
+        } else {
+            this.p2.speed = this.difficulty === 'easy' ? 5 : (this.difficulty === 'medium' ? 7 : 9);
+        }
         this.p1.isFrozen = false;
         this.p2.isFrozen = false;
     }
@@ -418,7 +422,11 @@ class Game {
         // Update speed immediately if game is reset/started
         // Check if p2 exists (it should)
         if (this.p2) {
-            this.p2.speed = this.difficulty === 'easy' ? 5 : (this.difficulty === 'medium' ? 7 : 9);
+            if (this.difficulty === 'impossible') {
+                this.p2.speed = 13;
+            } else {
+                this.p2.speed = this.difficulty === 'easy' ? 5 : (this.difficulty === 'medium' ? 7 : 9);
+            }
         }
     }
 
@@ -441,6 +449,12 @@ class Game {
                 reactionDelay: 5, // Fast reaction
                 kickChance: 0.3,
                 jumpChance: 0.4,
+                errorMargin: 0
+            },
+            impossible: {
+                reactionDelay: 0, // Instant reaction
+                kickChance: 1.0, // Always kick if in range
+                jumpChance: 0.8, // Very jumpy
                 errorMargin: 0
             }
         };
@@ -511,14 +525,14 @@ class Game {
         }
         else {
             // Attack / Intercept
-            // Hard mode tries to stay between ball and goal
-            if (this.difficulty === 'hard' && ball.x < 1000) {
+            // Hard/Impossible mode tries to stay between ball and goal
+            if ((this.difficulty === 'hard' || this.difficulty === 'impossible') && ball.x < 1000) {
                 // Positioning logic could be improved here, but simple tracking is robust
             }
 
-            if (targetX < player.x - 60) {
+            if (targetX < player.x - 30) { // Tighter movement for impossible (was 60)
                 this.input.keys[player.controls.left] = true;
-            } else if (targetX > player.x + 60) {
+            } else if (targetX > player.x + 30) {
                 this.input.keys[player.controls.right] = true;
             }
 
@@ -531,9 +545,10 @@ class Game {
         }
 
         // Kick logic
-        // Hard mode kicks more aggressively
+        // Hard/Impossible mode kicks more aggressively
         let kickDist = 140;
         if (this.difficulty === 'hard') kickDist = 160;
+        if (this.difficulty === 'impossible') kickDist = 200; // Larger kick range
 
         if (dist < kickDist && ball.x < player.x && player.kickCooldown <= 0) {
             if (Math.random() < currentSettings.kickChance) {
